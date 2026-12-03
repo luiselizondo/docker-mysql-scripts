@@ -4,23 +4,31 @@ import sys
 from subprocess import call
 import argparse
 
+def getDataVolumeName(containerName):
+	''' Default name of the data-only container for a mysql container
+	'''
+	return containerName.upper() + '_DATA'
+
+def containerExists(containerName):
+	''' Returns True if a container with the given name already exists
+	'''
+	return call("docker inspect --type container " + containerName + " > /dev/null 2>&1", shell=True) == 0
+
 def createVolume(containerVolumeName):
 	''' Create a data only container
 	'''
-	print 'Creating the container using the volumes-from strategy. Using container {container} as the container name'.format(container=containerVolumeName)
-	call("docker run -v /var/lib/mysql --name "+ containerVolumeName+" busybox true", shell=True)
-	return
+	print('Creating the container using the volumes-from strategy. Using container {container} as the container name'.format(container=containerVolumeName))
+	return call("docker run -v /var/lib/mysql --name "+ containerVolumeName+" busybox true", shell=True) == 0
 
-def runContainer(containerName, rootPassword, hasVolume=False):
+def runContainer(containerName, rootPassword, containerVolumeName=None):
 	''' Creates the container
 	'''
 
-	if hasVolume:
-		# Create the container name variable
-		containerVolumeName = containerName.upper() + '_DATA'
-
-		# Create data container
-		createVolume(containerVolumeName)
+	if containerVolumeName:
+		if containerExists(containerVolumeName):
+			print('Using the existing data-only container {container}'.format(container=containerVolumeName))
+		elif not createVolume(containerVolumeName):
+			sys.exit('Could not create the data-only container {container}'.format(container=containerVolumeName))
 
 		call('docker run --volumes-from ' + containerVolumeName + ' --name ' + containerName + ' -e MYSQL_ROOT_PASSWORD="' + rootPassword + '" -d mysql', shell=True)
 	else:
@@ -35,15 +43,22 @@ def main():
 
 	parser.add_argument("containerName", help="The name of the mysql container to create")
 	parser.add_argument("rootPassword", help="The root password to define when creating the container")
-	parser.add_argument("--with-volume", help="Creates a data-only container", action='store_true')
+	volumes = parser.add_mutually_exclusive_group()
+	volumes.add_argument("--with-volume", help="Use a data-only container named CONTAINERNAME_DATA, creating it if it does not exist", action='store_true')
+	volumes.add_argument("--volumes-from", metavar="DATA_CONTAINER", nargs='?', const='', default=None,
+		help="Use the data-only container DATA_CONTAINER (default: CONTAINERNAME_DATA), creating it if it does not exist")
 
 	args = parser.parse_args()
 
 	# If there's a volume
-	if args.with_volume:
-		runContainer(containerName=args.containerName, rootPassword=args.rootPassword, hasVolume=True)
+	if args.volumes_from:
+		containerVolumeName = args.volumes_from
+	elif args.with_volume or args.volumes_from is not None:
+		containerVolumeName = getDataVolumeName(args.containerName)
 	else:
-		runContainer(containerName=args.containerName, rootPassword=args.rootPassword)
+		containerVolumeName = None
+
+	runContainer(containerName=args.containerName, rootPassword=args.rootPassword, containerVolumeName=containerVolumeName)
 
 	return
 

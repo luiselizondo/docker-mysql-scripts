@@ -12,6 +12,13 @@ __Note:__ The following commands will use the official MySQL docker image found 
 	dmysql-create-database (Creates a new database)
 	dmysql-import-database (Imports a database)
 	
+# Keeping the data in a data-only container
+`dmysql-server` can mount `/var/lib/mysql` from a data-only container. The data-only container is created if it does not exist yet, and reused if it does, so a new MySQL container can be started on top of existing data.
+
+	$ dmysql-server mydb secret --with-volume                  # uses (or creates) MYDB_DATA
+	$ dmysql-server mydb secret --volumes-from                 # same as --with-volume
+	$ dmysql-server mydb secret --volumes-from shared_data     # uses (or creates) shared_data
+
 # Install
 Clone or download this project then run:
 
